@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JPS | VOZ</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#E9EDEE;color:#25463F;font-family:Arial,sans-serif}
+header{background:#25463F;color:white;text-align:center;padding:24px}
+main{max-width:600px;margin:auto;padding:18px}
+.painel{background:white;border-radius:18px;padding:22px}
+button{width:100%;border:0;border-radius:12px;padding:18px;font-size:17px;font-weight:bold;cursor:pointer;margin:6px 0}
+button:disabled{opacity:.45;cursor:default}
+#gravar{background:#25463F;color:white}
+#parar{background:#F4D6D6;color:#8B3030}
+#copiar{background:#DDEBDF;color:#25463F}
+#limpar{background:#E7DFF2;color:#25463F}
+textarea{width:100%;min-height:180px;border:1px solid #CCD5D0;border-radius:12px;padding:14px;font:inherit;resize:vertical}
+#status{background:#F3ECD9;padding:15px;border-radius:10px;line-height:1.5}
+footer{text-align:center;padding:20px;font-size:12px}
+</style>
+</head>
+<body>
+<header>
+<h1>🎙️ JPS | VOZ</h1>
+<p>Acessibilidade por voz</p>
+</header>
+<main>
+<div class="painel">
+<h2>Ditado em português</h2>
+<p>Fale e transforme sua voz em texto.</p>
+<p id="status" role="status">Versão de teste. Use somente frases fictícias.</p>
+<button id="gravar">🎙️ Começar a falar</button>
+<button id="parar" disabled>⏹️ Finalizar gravação</button>
+<h3>Texto reconhecido</h3>
+<textarea id="texto" placeholder="O texto aparecerá aqui..."></textarea>
+<button id="copiar">📋 Copiar texto</button>
+<button id="limpar">Limpar texto</button>
+</div>
+</main>
+<footer>JPS | AEE<br>Prof.ª Fabiana Ribeiro</footer>
+
+<script type="module">
+const q=id=>document.getElementById(id);
+const status=t=>q('status').textContent=t;
+
+let gravador=null;
+let stream=null;
+let contexto=null;
+let partes=[];
+let transcritor=null;
+let limite=null;
+let ocupado=false;
+
+function liberarMicrofone(){
+  if(stream)stream.getTracks().forEach(t=>t.stop());
+  stream=null;
+}
+
+async function prepararModelo(){
+  if(transcritor)return transcritor;
+
+  status('Preparando o reconhecimento de voz. No primeiro uso será necessário baixar o modelo.');
+
+  const {pipeline,env}=await import(
+    'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1'
+  );
+
+  env.allowLocalModels=false;
+  env.useBrowserCache=true;
+  env.backends.onnx.wasm.numThreads=1;
+
+  transcritor=await pipeline(
+    'automatic-speech-recognition',
+    'Xenova/whisper-tiny',
+    {
+      device:'wasm',
+      dtype:'q8',
+      progress_callback:p=>{
+        if(p.status==='progress'){
+          status('Preparando modelo: '+Math.round(p.progress||0)+'% do arquivo atual.');
+        }
+      }
+    }
+  );
+
+  return transcritor;
+}
+
+q('gravar').onclick=async()=>{
+  if(ocupado)return;
+  ocupado=true;
+  q('gravar').disabled=true;
+
+  try{
+    if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder)
+      throw new Error('Microfone indisponível neste navegador.');
+
+    const Audio=window.AudioContext||window.webkitAudioContext;
+    contexto=new Audio();
+    await contexto.resume();
+
+    stream=await navigator.mediaDevices.getUserMedia({audio:true});
+    partes=[];
+    gravador=new MediaRecorder(stream);
+
+    gravador.ondataavailable=e=>{
+      if(e.data.size>0)partes.push(e.data);
+    };
+
+    gravador.onstop=async()=>{
+      clearTimeout(limite);
+      liberarMicrofone();
+      q('parar').disabled=true;
+
+      try{
+        status('Preparando o áudio...');
+        const blob=new Blob(partes,{type:gravador.mimeType});
+        partes=[];
+
+        const audio=await contexto.decodeAudioData(
+          await blob.arrayBuffer()
+        );
+
+        const offline=new OfflineAudioContext(
+          1,
+          Math.ceil(audio.duration*16000),
+          16000
+        );
+
+        const fonte=offline.createBufferSource();
+        fonte.buffer=audio;
+        fonte.connect(offline.destination);
+        fonte.start();
+
+        const convertido=await offline.startRendering();
+        const modelo=await prepararModelo();
+
+        status('Convertendo a fala em texto...');
+
+        const resultado=await modelo(
+          convertido.getChannelData(0),
+          {
+            language:'portuguese',
+            task:'transcribe'
+          }
+        );
+
+        const texto=String(resultado.text||'').trim();
+
+        if(texto){
+          q('texto').value=(q('texto').value+' '+texto).trim();
+          status('✅ Transcrição concluída. Confira o texto.');
+        }else{
+          status('Nenhuma fala reconhecida. Tente novamente.');
+        }
+
+      }catch(e){
+        status('Não foi possível transcrever: '+e.message);
+      }finally{
+        if(contexto)await contexto.close().catch(()=>{});
+        contexto=null;
+        ocupado=false;
+        q('gravar').disabled=false;
+      }
+    };
+
+    gravador.start();
+    q('parar').disabled=false;
+    status('🔴 Gravando... Pode falar.');
+
+    limite=setTimeout(()=>{
+      if(gravador?.state==='recording')gravador.stop();
+    },30000);
+
+  }catch(e){
+    liberarMicrofone();
+    if(contexto)await contexto.close().catch(()=>{});
+    contexto=null;
+    ocupado=false;
+    q('gravar').disabled=false;
+    status('Não foi possível acessar o microfone: '+e.message);
+  }
+};
+
+q('parar').onclick=()=>{
+  if(gravador?.state==='recording'){
+    gravador.stop();
+    q('parar').disabled=true;
+  }
+};
+
+q('copiar').onclick=async()=>{
+  try{
+    await navigator.clipboard.writeText(q('texto').value);
+    status('✅ Texto copiado!');
+  }catch(e){
+    q('texto').select();
+    status('Selecione e copie o texto manualmente.');
+  }
+};
+
+q('limpar').onclick=()=>{
+  if(ocupado)return;
+  q('texto').value='';
+  status('Pronto para uma nova gravação.');
+};
+
+window.addEventListener('pagehide',liberarMicrofone);
+</script>
+</body>
+</html>
