@@ -116,7 +116,20 @@ q('gravar').onclick=async()=>{
 
       try{
         status('Preparando o áudio...');
-        const blob=new Blob(partes,{type:gravador.mimeType});
+ const blob=new Blob(partes,{type:gravador.mimeType});
+const anterior=q('audioTeste');
+if(anterior){
+  anterior.pause();
+  URL.revokeObjectURL(anterior.src);
+  anterior.remove();
+}
+const player=document.createElement('audio');
+player.id='audioTeste';
+player.controls=true;
+player.style.cssText='width:100%;margin:12px 0';
+player.setAttribute('aria-label','Ouvir minha gravação');
+player.src=URL.createObjectURL(blob);
+q('texto').before(player);
         partes=[];
 
         const audio=await contexto.decodeAudioData(
