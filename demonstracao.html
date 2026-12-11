@@ -1,0 +1,704 @@
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JPS | AEE - Demonstração</title>
+
+<style>
+*{box-sizing:border-box}
+body{
+  margin:0;
+  font-family:Arial,sans-serif;
+  background:#E9EDEE;
+  color:#25463F
+}
+header{
+  background:#25463F;
+  color:white;
+  padding:25px 15px;
+  text-align:center
+}
+header h1{margin:0 0 10px}
+header p{margin:5px}
+main{
+  max-width:800px;
+  margin:auto;
+  padding:15px
+}
+.painel{
+  background:white;
+  border-radius:18px;
+  padding:20px;
+  margin-bottom:15px
+}
+.grid{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:10px
+}
+button{
+  border:1px solid #CEDBD3;
+  border-radius:12px;
+  padding:15px;
+  font-size:15px;
+  font-weight:bold;
+  cursor:pointer;
+  color:#25463F;
+  background:#DDEBDF
+}
+button:disabled{opacity:.45}
+.opcao{
+  background:#F3F5F4;
+  text-align:left
+}
+.opcao.marcada{
+  background:#25463F;
+  color:white
+}
+.principal{
+  background:#25463F;
+  color:white;
+  width:100%;
+  margin-top:12px
+}
+.lilas{background:#E7DFF2}
+.azul{background:#DCE8F3}
+.bege{background:#F3ECD9}
+.vermelho{background:#F4D6D6}
+textarea{
+  width:100%;
+  min-height:125px;
+  border:1px solid #CCD5D0;
+  border-radius:12px;
+  padding:14px;
+  font:inherit;
+  margin:10px 0;
+  resize:vertical
+}
+#status{
+  background:#F3ECD9;
+  padding:14px;
+  border-radius:10px;
+  line-height:1.5
+}
+small{
+  display:block;
+  line-height:1.6;
+  margin:10px 0
+}
+footer{
+  text-align:center;
+  padding:20px;
+  font-size:13px;
+  line-height:1.7
+}
+</style>
+</head>
+
+<body>
+
+<header>
+<h1>JPS | AEE</h1>
+<p>Sistema Integrado de Acompanhamento e Inclusão Escolar</p>
+<p>Registro pedagógico inteligente</p>
+</header>
+
+<main>
+
+<div class="painel">
+<h2>👤 Estudante fictício</h2>
+<p>Turma demonstrativa | Anos iniciais</p>
+<small>
+Demonstração pública. Não utilize nomes ou
+informações reais de estudantes.
+</small>
+</div>
+
+<div class="painel">
+
+<h2>📋 Indicadores pedagógicos</h2>
+
+<p>Selecione as características observadas.</p>
+
+<div class="grid" id="indicadores"></div>
+
+</div>
+
+<div class="painel">
+
+<h2>🎙️ Registro por voz</h2>
+
+<p id="status" role="status">
+Pronto para começar.
+</p>
+
+<textarea id="texto"
+placeholder="Digite ou dite suas observações..."
+maxlength="4000"></textarea>
+
+<div class="grid">
+
+<button id="ditar">
+🎙️ Ditar localmente
+</button>
+
+<button id="parar" class="vermelho" disabled>
+⏹ Parar ditado
+</button>
+
+<button id="ouvir" class="lilas">
+🔊 Ouvir texto
+</button>
+
+<button id="pararLeitura" class="azul">
+⏹ Parar leitura
+</button>
+
+</div>
+
+<button id="online" class="principal">
+🎙️ Testar ditado online
+</button>
+
+<small>
+O teste online pode enviar áudio ao serviço
+de reconhecimento do navegador.
+Use somente frases fictícias.
+</small>
+
+<small>
+Alternativa: utilize o microfone do teclado
+do celular ou Windows + H no computador.
+A privacidade depende da configuração
+do dispositivo.
+</small>
+
+</div>
+
+<div class="painel">
+
+<h2>✨ Organização do relato</h2>
+
+<button id="gerar" class="principal">
+Gerar relato pedagógico
+</button>
+
+<textarea id="relatorio"
+placeholder="O relato organizado aparecerá aqui..."
+maxlength="8000"></textarea>
+
+<div class="grid">
+
+<button id="copiar">
+📋 Copiar relato
+</button>
+
+<button id="limpar" class="lilas">
+Limpar registro
+</button>
+
+</div>
+
+<small>
+Revise o conteúdo antes de utilizá-lo.
+O sistema organiza informações selecionadas,
+sem gerar diagnósticos.
+</small>
+
+</div>
+
+</main>
+
+<footer>
+JPS | AEE<br>
+EMEF João Palma da Silva<br>
+Idealização e desenvolvimento pedagógico<br>
+<strong>Prof.ª Fabiana Ribeiro</strong><br>
+Demonstração independente
+</footer>
+
+<script>
+
+const q=id=>document.getElementById(id);
+
+const aviso=t=>q('status').textContent=t;
+
+const indicadores=[
+  'Participa das atividades',
+  'Realiza atividades com autonomia',
+  'Necessita de apoio na leitura',
+  'Necessita de apoio na escrita',
+  'Necessita de apoio em matemática',
+  'Necessita de retomadas das instruções',
+  'Beneficia-se de apoio visual',
+  'Beneficia-se de material concreto',
+  'Interage com os colegas',
+  'Necessita de apoio na organização',
+  'Demonstra criatividade',
+  'Apresenta avanços na aprendizagem'
+];
+
+const marcados=new Set();
+
+let reconhecimento=null;
+let ocupado=false;
+
+indicadores.forEach(item=>{
+
+  const b=document.createElement('button');
+
+  b.type='button';
+  b.className='opcao';
+  b.textContent=item;
+  b.setAttribute('aria-pressed','false');
+
+  b.onclick=()=>{
+
+    if(marcados.has(item)){
+      marcados.delete(item);
+    }else{
+      marcados.add(item);
+    }
+
+    b.classList.toggle(
+      'marcada',
+      marcados.has(item)
+    );
+
+    b.setAttribute(
+      'aria-pressed',
+      String(marcados.has(item))
+    );
+
+  };
+
+  q('indicadores').appendChild(b);
+
+});
+
+
+function atualizarBotoes(){
+
+  q('ditar').disabled=ocupado;
+  q('online').disabled=ocupado;
+  q('limpar').disabled=ocupado;
+  q('ouvir').disabled=ocupado;
+  q('parar').disabled=!reconhecimento;
+
+}
+
+
+function finalizarDitado(){
+
+  reconhecimento=null;
+  ocupado=false;
+
+  atualizarBotoes();
+
+}
+
+
+async function iniciarDitado(local){
+
+  if(ocupado)return;
+
+  const Voz=window.SpeechRecognition||
+    window.webkitSpeechRecognition;
+
+  if(!Voz){
+
+    aviso(
+      'Ditado do navegador indisponível. '+
+      'Utilize o microfone do teclado.'
+    );
+
+    q('texto').focus();
+
+    return;
+
+  }
+
+  if(!local && !confirm(
+    'Este é um teste online. O áudio pode ser '+
+    'enviado ao serviço do navegador. '+
+    'Utilize somente frases fictícias. Continuar?'
+  ))return;
+
+  ocupado=true;
+
+  atualizarBotoes();
+
+  try{
+
+    const rec=new Voz();
+
+    rec.lang='pt-BR';
+    rec.continuous=false;
+    rec.interimResults=false;
+    rec.maxAlternatives=1;
+
+    if(local){
+
+      if(!('processLocally' in rec) ||
+         typeof Voz.available!=='function'){
+
+        aviso(
+          'Ditado local não disponível neste dispositivo. '+
+          'Utilize uma das alternativas de demonstração.'
+        );
+
+        finalizarDitado();
+
+        return;
+
+      }
+
+      rec.processLocally=true;
+
+      const opcoes={
+        langs:['pt-BR'],
+        processLocally:true
+      };
+
+      aviso('Verificando reconhecimento local...');
+
+      const estado=await Voz.available(opcoes);
+
+      if(estado==='downloadable'){
+
+        if(typeof Voz.install==='function' &&
+           confirm('Baixar o idioma português para ditado local?')){
+
+          aviso('Preparando idioma português...');
+
+          const instalado=await Voz.install(opcoes);
+
+          aviso(instalado
+            ?'Idioma preparado. Clique novamente em Ditar localmente.'
+            :'Não foi possível preparar o idioma.');
+
+        }else{
+
+          aviso('Preparação do idioma cancelada.');
+
+        }
+
+        finalizarDitado();
+
+        return;
+
+      }
+
+      if(estado!=='available'){
+
+        aviso(
+          'Reconhecimento local: '+estado+
+          '. Utilize uma alternativa de demonstração.'
+        );
+
+        finalizarDitado();
+
+        return;
+
+      }
+
+    }else if('processLocally' in rec){
+
+      rec.processLocally=false;
+
+    }
+
+    if('speechSynthesis' in window){
+      window.speechSynthesis.cancel();
+    }
+
+    reconhecimento=rec;
+
+    let falhou=false;
+    let recebeu=false;
+
+    rec.onstart=()=>{
+
+      aviso(local
+        ?'🔴 Ouvindo localmente...'
+        :'🔴 Ouvindo no modo online de teste...');
+
+      atualizarBotoes();
+
+    };
+
+    rec.onresult=e=>{
+
+      for(let i=e.resultIndex;i<e.results.length;i++){
+
+        if(!e.results[i].isFinal)continue;
+
+        const trecho=e.results[i][0].transcript.trim();
+
+        if(trecho){
+
+          recebeu=true;
+
+          q('texto').value=(
+            q('texto').value+' '+trecho
+          ).trim();
+
+        }
+
+      }
+
+    };
+
+    rec.onerror=e=>{
+
+      falhou=true;
+
+      aviso(
+        'Não foi possível reconhecer a fala: '+e.error+
+        '. Confira o microfone e as permissões.'
+      );
+
+    };
+
+    rec.onend=()=>{
+
+      if(!falhou){
+
+        aviso(recebeu
+          ?'✅ Ditado concluído. Revise o texto.'
+          :'Nenhuma fala reconhecida. Tente novamente.');
+
+      }
+
+      finalizarDitado();
+
+    };
+
+    rec.start();
+
+  }catch(e){
+
+    aviso('Ditado indisponível: '+e.message);
+
+    finalizarDitado();
+
+  }
+
+}
+
+
+q('ditar').onclick=()=>iniciarDitado(true);
+
+q('online').onclick=()=>iniciarDitado(false);
+
+q('parar').onclick=()=>{
+
+  if(reconhecimento){
+
+    try{
+      reconhecimento.stop();
+    }catch(e){
+      aviso('Não foi possível parar o ditado.');
+    }
+
+  }
+
+};
+
+
+/* LEITURA EM VOZ ALTA */
+
+q('ouvir').onclick=()=>{
+
+  const texto=(
+    q('relatorio').value||q('texto').value
+  ).trim();
+
+  if(!texto){
+
+    aviso('Digite ou gere um relato primeiro.');
+
+    return;
+
+  }
+
+  if(!('speechSynthesis' in window)){
+
+    aviso('Leitura por voz indisponível.');
+
+    return;
+
+  }
+
+  const vozes=speechSynthesis.getVoices();
+
+  const locais=vozes.filter(v=>v.localService);
+
+  const voz=locais.find(v=>
+    v.lang.toLowerCase()==='pt-br'
+  )||locais.find(v=>
+    v.lang.toLowerCase().startsWith('pt')
+  );
+
+  if(!voz){
+
+    aviso(
+      'Nenhuma voz local em português encontrada. '+
+      'Verifique as vozes do dispositivo.'
+    );
+
+    return;
+
+  }
+
+  speechSynthesis.cancel();
+
+  const fala=new SpeechSynthesisUtterance(texto);
+
+  fala.voice=voz;
+  fala.lang=voz.lang;
+  fala.rate=0.95;
+
+  fala.onend=()=>aviso('Leitura concluída.');
+
+  fala.onerror=()=>aviso('Leitura interrompida.');
+
+  aviso('🔊 Realizando leitura em voz alta...');
+
+  speechSynthesis.speak(fala);
+
+};
+
+
+q('pararLeitura').onclick=()=>{
+
+  if('speechSynthesis' in window){
+
+    speechSynthesis.cancel();
+
+    aviso('Leitura interrompida.');
+
+  }
+
+};
+
+
+/* ORGANIZAÇÃO DO RELATO */
+
+q('gerar').onclick=()=>{
+
+  const partes=[];
+
+  if(marcados.size){
+
+    partes.push(
+      'Aspectos observados:\n'+
+      [...marcados].map(t=>'• '+t+'.').join('\n')
+    );
+
+  }
+
+  const complemento=q('texto').value.trim();
+
+  if(complemento){
+
+    partes.push(
+      'Observações complementares:\n'+complemento
+    );
+
+  }
+
+  if(!partes.length){
+
+    aviso('Selecione indicadores ou escreva observações.');
+
+    return;
+
+  }
+
+  if(q('relatorio').value.trim() &&
+     !confirm('Substituir o relato organizado atual?'))return;
+
+  q('relatorio').value=partes.join('\n\n');
+
+  aviso('✅ Relato organizado. Confira e revise.');
+
+};
+
+
+q('copiar').onclick=async()=>{
+
+  const texto=q('relatorio').value;
+
+  if(!texto.trim()){
+
+    aviso('Gere um relato primeiro.');
+
+    return;
+
+  }
+
+  try{
+
+    await navigator.clipboard.writeText(texto);
+
+    aviso('✅ Relato copiado!');
+
+  }catch(e){
+
+    q('relatorio').focus();
+
+    q('relatorio').select();
+
+    aviso('Copie manualmente o texto selecionado.');
+
+  }
+
+};
+
+
+q('limpar').onclick=()=>{
+
+  if(ocupado)return;
+
+  if('speechSynthesis' in window){
+    speechSynthesis.cancel();
+  }
+
+  marcados.clear();
+
+  document.querySelectorAll('.opcao').forEach(b=>{
+
+    b.classList.remove('marcada');
+    b.setAttribute('aria-pressed','false');
+
+  });
+
+  q('texto').value='';
+  q('relatorio').value='';
+
+  aviso('Pronto para um novo registro.');
+
+};
+
+
+window.addEventListener('pagehide',()=>{
+
+  if(reconhecimento){
+
+    try{reconhecimento.abort()}catch(e){}
+
+  }
+
+  if('speechSynthesis' in window){
+    speechSynthesis.cancel();
+  }
+
+});
+
+</script>
+
+</body>
+</html>
