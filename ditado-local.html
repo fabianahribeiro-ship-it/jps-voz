@@ -1,0 +1,484 @@
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JPS | Ditado local</title>
+
+<style>
+*{box-sizing:border-box}
+body{
+  margin:0;
+  background:#E9EDEE;
+  color:#25463F;
+  font-family:Arial,sans-serif
+}
+header{
+  background:#25463F;
+  color:white;
+  padding:22px;
+  text-align:center
+}
+header h1{margin:0}
+main{
+  max-width:650px;
+  padding:16px;
+  margin:auto
+}
+.painel{
+  background:white;
+  border-radius:18px;
+  padding:20px
+}
+button{
+  width:100%;
+  padding:16px;
+  margin:5px 0;
+  border:0;
+  border-radius:12px;
+  font:inherit;
+  font-weight:bold;
+  cursor:pointer;
+  background:#DDEBDF;
+  color:#25463F
+}
+button:disabled{opacity:.45}
+#ditar,#enviar{
+  background:#25463F;
+  color:white
+}
+#parar{background:#F4D6D6}
+#ouvir,#limpar{background:#E7DFF2}
+textarea{
+  width:100%;
+  min-height:180px;
+  padding:14px;
+  border:1px solid #CCD5D0;
+  border-radius:12px;
+  font:inherit
+}
+#status{
+  background:#F3ECD9;
+  padding:14px;
+  border-radius:10px
+}
+small{line-height:1.6}
+footer{
+  text-align:center;
+  padding:20px;
+  font-size:12px
+}
+</style>
+</head>
+
+<body>
+
+<header>
+<h1>🎙️ JPS | AEE</h1>
+<p>Ditado inteligente local</p>
+</header>
+
+<main>
+<div class="painel">
+
+<h2>Registro por voz</h2>
+
+<p id="status" role="status">
+Pronto para iniciar o ditado.
+</p>
+
+<button id="ditar">
+🎙️ Começar a falar
+</button>
+
+<button id="parar" disabled>
+⏹️ Finalizar ditado
+</button>
+
+<p>Confira e revise o texto:</p>
+
+<textarea id="texto"
+maxlength="2500"
+placeholder="O texto aparecerá aqui..."></textarea>
+
+<button id="ouvir">
+🔊 Ouvir texto
+</button>
+
+<button id="enviar" disabled>
+✅ Inserir no registro
+</button>
+
+<button id="copiar">
+📋 Copiar texto
+</button>
+
+<button id="limpar">
+Limpar texto
+</button>
+
+<small>
+🔒 Reconhecimento exclusivamente local.
+Sem alternativa automática online.
+Revise o texto antes de confirmar.
+</small>
+
+</div>
+</main>
+
+<footer>
+JPS | AEE<br>
+Prof.ª Fabiana Ribeiro
+</footer>
+
+<script>
+
+const q=id=>document.getElementById(id);
+
+const aviso=t=>q('status').textContent=t;
+
+let rec=null;
+let ocupado=false;
+
+const params=new URLSearchParams(
+  location.hash.slice(1)
+);
+
+const origem=params.get('origem')||'';
+const token=params.get('token')||'';
+
+function origemValida(){
+
+  try{
+
+    const u=new URL(origem);
+
+    return u.protocol==='https:' &&
+      u.origin===origem &&
+      (
+        u.hostname==='script.google.com' ||
+        u.hostname==='script.googleusercontent.com' ||
+        /^[a-z0-9-]+-script\.googleusercontent\.com$/
+          .test(u.hostname)
+      );
+
+  }catch(e){
+
+    return false;
+
+  }
+
+}
+
+function atualizar(){
+
+  q('ditar').disabled=ocupado;
+  q('parar').disabled=!rec;
+  q('ouvir').disabled=ocupado;
+  q('limpar').disabled=ocupado;
+  q('copiar').disabled=ocupado;
+
+  q('enviar').disabled=
+    ocupado ||
+    !window.opener ||
+    !origemValida() ||
+    !/^[a-zA-Z0-9-]{20,100}$/.test(token) ||
+    !q('texto').value.trim();
+
+}
+
+function finalizar(){
+
+  rec=null;
+  ocupado=false;
+  atualizar();
+
+}
+
+q('ditar').onclick=async()=>{
+
+  if(ocupado)return;
+
+  const Voz=window.SpeechRecognition||
+    window.webkitSpeechRecognition;
+
+  if(!Voz){
+
+    aviso('Ditado indisponível neste navegador.');
+    return;
+
+  }
+
+  ocupado=true;
+  atualizar();
+
+  try{
+
+    const voz=new Voz();
+
+    if(!('processLocally' in voz) ||
+       typeof Voz.available!=='function'){
+
+      throw new Error(
+        'Reconhecimento local indisponível.'
+      );
+
+    }
+
+    voz.processLocally=true;
+    voz.lang='pt-BR';
+    voz.continuous=false;
+    voz.interimResults=false;
+
+    const opcoes={
+      langs:['pt-BR'],
+      processLocally:true
+    };
+
+    aviso('Verificando reconhecimento local...');
+
+    const estado=await Voz.available(opcoes);
+
+    if(estado==='downloadable'){
+
+      if(typeof Voz.install==='function' &&
+         confirm('Baixar o idioma português?')){
+
+        aviso('Preparando idioma português...');
+
+        const ok=await Voz.install(opcoes);
+
+        aviso(ok
+          ?'Idioma pronto. Clique novamente em Começar a falar.'
+          :'Não foi possível preparar o idioma.');
+
+      }else{
+
+        aviso('Preparação do idioma cancelada.');
+
+      }
+
+      finalizar();
+      return;
+
+    }
+
+    if(estado!=='available'){
+
+      throw new Error(
+        'Reconhecimento local: '+estado
+      );
+
+    }
+
+    if('speechSynthesis' in window){
+      speechSynthesis.cancel();
+    }
+
+    rec=voz;
+
+    let falhou=false;
+    let recebeu=false;
+
+    voz.onstart=()=>{
+
+      aviso('🔴 Ouvindo tua voz localmente...');
+      atualizar();
+
+    };
+
+    voz.onresult=e=>{
+
+      for(let i=e.resultIndex;i<e.results.length;i++){
+
+        if(!e.results[i].isFinal)continue;
+
+        const trecho=e.results[i][0].transcript.trim();
+
+        if(trecho){
+
+          recebeu=true;
+
+          q('texto').value=(
+            q('texto').value+' '+trecho
+          ).trim().slice(0,2500);
+
+        }
+
+      }
+
+    };
+
+    voz.onerror=e=>{
+
+      falhou=true;
+      aviso('Ditado interrompido: '+e.error);
+
+    };
+
+    voz.onend=()=>{
+
+      if(!falhou){
+
+        aviso(recebeu
+          ?'✅ Confira e revise o texto.'
+          :'Nenhuma fala reconhecida.');
+
+      }
+
+      finalizar();
+
+    };
+
+    voz.start();
+
+  }catch(e){
+
+    aviso(e.message);
+    finalizar();
+
+  }
+
+};
+
+q('parar').onclick=()=>{
+
+  if(rec){
+
+    try{rec.stop()}catch(e){
+      aviso('Não foi possível finalizar.');
+    }
+
+  }
+
+};
+
+q('ouvir').onclick=()=>{
+
+  const texto=q('texto').value.trim();
+
+  if(!texto)return;
+
+  if(!('speechSynthesis' in window)){
+
+    aviso('Leitura em voz alta indisponível.');
+    return;
+
+  }
+
+  const locais=speechSynthesis.getVoices()
+    .filter(v=>v.localService);
+
+  const voz=locais.find(v=>
+    v.lang.toLowerCase()==='pt-br'
+  )||locais.find(v=>
+    v.lang.toLowerCase().startsWith('pt')
+  );
+
+  if(!voz){
+
+    aviso('Nenhuma voz local em português disponível.');
+    return;
+
+  }
+
+  speechSynthesis.cancel();
+
+  const fala=new SpeechSynthesisUtterance(texto);
+
+  fala.voice=voz;
+  fala.lang=voz.lang;
+  fala.rate=0.95;
+
+  speechSynthesis.speak(fala);
+
+};
+
+q('enviar').onclick=()=>{
+
+  const texto=q('texto').value.trim();
+
+  if(ocupado || !texto ||
+     !window.opener || !origemValida() ||
+     !/^[a-zA-Z0-9-]{20,100}$/.test(token)){
+
+    aviso('Integração com o registro indisponível.');
+    return;
+
+  }
+
+  try{
+
+    window.opener.postMessage({
+
+      tipo:'JPS_DITADO_LOCAL',
+      token:token,
+      texto:texto
+
+    },origem);
+
+    aviso('Texto encaminhado. Confira o registro de origem.');
+
+  }catch(e){
+
+    aviso('Não foi possível encaminhar o texto.');
+
+  }
+
+};
+
+q('copiar').onclick=async()=>{
+
+  try{
+
+    await navigator.clipboard.writeText(
+      q('texto').value
+    );
+
+    aviso('✅ Texto copiado.');
+
+  }catch(e){
+
+    q('texto').select();
+    aviso('Copie manualmente o texto.');
+
+  }
+
+};
+
+q('limpar').onclick=()=>{
+
+  if(ocupado)return;
+
+  if('speechSynthesis' in window){
+    speechSynthesis.cancel();
+  }
+
+  q('texto').value='';
+  aviso('Pronto para um novo ditado.');
+  atualizar();
+
+};
+
+q('texto').addEventListener('input',atualizar);
+
+window.addEventListener('pagehide',()=>{
+
+  if(rec){
+
+    try{rec.abort()}catch(e){}
+
+  }
+
+  if('speechSynthesis' in window){
+    speechSynthesis.cancel();
+  }
+
+});
+
+atualizar();
+
+</script>
+</body>
+</html>
